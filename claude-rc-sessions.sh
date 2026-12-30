@@ -12,6 +12,7 @@
 # Notes:
 # - Directories that already have a live Remote Control process are skipped.
 # - A directory with no earlier conversation gets a new one.
+# - The app shows each session as <name>.<short hostname>.
 # - Attach locally with: tmux attach -t rc-<name>
 # - Sessions do not survive a reboot; run this again afterwards.
 
@@ -25,6 +26,7 @@ CONFIG="${CLAUDE_RC_CONFIG:-$HOME/.claude-tools/rc-sessions.conf}"
 SESSIONS=()
 CLAUDE_ARGS=()
 START_TIMEOUT=45
+host="${HOSTNAME%%.*}"
 
 resume=1
 only=()
@@ -93,7 +95,7 @@ launch() {
   local session cmd
   session="$(tmux_name "$1")"
   # --remote-control has to stay the first argument: running_dirs looks there.
-  cmd=("${clean_env[@]}" "$claude_bin" --remote-control "$1")
+  cmd=("${clean_env[@]}" "$claude_bin" --remote-control "$1.$host")
   [ "$3" = 1 ] && cmd+=(--continue)
   cmd+=(${CLAUDE_ARGS[@]+"${CLAUDE_ARGS[@]}"})
   # remain-on-exit keeps the error on screen if claude quits during startup.

@@ -8,7 +8,8 @@ Host-specific settings live in `~/.claude-tools/`, never in this repo.
 Keeps one Claude Code session per directory running in tmux with Remote Control
 on, so you can pick each one up from claude.ai/code or the mobile app. It resumes
 the latest conversation in each directory, however old it is, and skips
-directories that already have a live Remote Control process.
+directories that already have a live Remote Control process. The app shows each
+session as `<name>.<hostname>`, e.g. `my-project.myhost`, so you can tell hosts apart.
 
 Needs `bash`, `tmux`, `pgrep` and a logged-in `claude`.
 
