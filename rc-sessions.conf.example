@@ -1,0 +1,14 @@
+# Copy to ~/.claude-tools/rc-sessions.conf. This file is sourced by bash.
+
+# One "directory|name" per session. The name is shown in claude.ai/code and
+# the mobile app.
+SESSIONS=(
+  "$HOME/src|src"
+  "$HOME/src/my-project|my-project"
+)
+
+# Optional: extra arguments for every claude process.
+# CLAUDE_ARGS=(--permission-mode auto)
+
+# Optional: seconds to wait for each session to connect.
+# START_TIMEOUT=45
