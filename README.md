@@ -29,7 +29,9 @@ Sessions don't survive a reboot; run the script again afterwards.
 **Why not `claude remote-control --continue`?** It only works for about four hours
 after the server stops
 ([docs](https://code.claude.com/docs/en/remote-control#resume-sessions-after-stopping-the-server)).
-`claude --remote-control <name> --continue` resumes from the local transcripts instead.
+The script finds the newest local transcript and runs
+`claude --remote-control <name> --resume <id>` instead. Plain `--continue` won't do: it
+skips conversations that were started by a `claude remote-control` server.
 
 ## License
 

@@ -20,7 +20,8 @@ set -u
 
 # `claude remote-control --continue` is not used on purpose: it only finds a
 # session within about 4 hours of its server stopping. Plain `claude --continue`
-# reads the local transcripts, which have no such limit.
+# has no such limit but skips conversations started by a `claude remote-control`
+# server. So find the newest local transcript and pass its ID to --resume.
 
 CONFIG="${CLAUDE_RC_CONFIG:-$HOME/.claude-tools/rc-sessions.conf}"
 SESSIONS=()
@@ -90,17 +91,31 @@ tmux_name() { printf 'rc-%s' "${1//[.:]/_}"; }
 
 pane_dead() { [ "$(tmux display-message -p -t "=$1:" '#{pane_dead}' 2>/dev/null)" != 0 ]; }
 
-# launch <name> <dir> <resume: 0|1>
+# latest_conversation <dir>: ID of the newest conversation there that has any
+# messages, or nothing. Servers leave empty transcripts for unused sessions.
+latest_conversation() {
+  local real file
+  real="$(readlink -f "$1")"
+  while IFS= read -r file; do
+    if grep -q '"type":"user"' "$file"; then
+      basename "$file" .jsonl
+      return
+    fi
+  done < <(ls -t -- "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/${real//[^A-Za-z0-9]/-}"/*.jsonl 2>/dev/null)
+}
+
+# launch <name> <dir> <conversation ID, or empty for a new one>
 launch() {
   local session cmd
   session="$(tmux_name "$1")"
   # --remote-control has to stay the first argument: running_dirs looks there.
   cmd=("${clean_env[@]}" "$claude_bin" --remote-control "$1.$host")
-  [ "$3" = 1 ] && cmd+=(--continue)
+  [ -n "$3" ] && cmd+=(--resume "$3")
   cmd+=(${CLAUDE_ARGS[@]+"${CLAUDE_ARGS[@]}"})
   # remain-on-exit keeps the error on screen if claude quits during startup.
   "${clean_env[@]}" tmux new-session -d -s "$session" -x 200 -y 50 -c "$2" \
-    "exec $(printf '%q ' "${cmd[@]}")" \; set-option -w remain-on-exit on
+    "exec $(printf '%q ' "${cmd[@]}")" \; \
+    set-option -w -t "=$session:" remain-on-exit on
 }
 
 # wait_ready <name> <dir>: report the outcome; non-zero if not connected
@@ -117,7 +132,7 @@ wait_ready() {
          grep -qi 'no conversation found' <<<"$screen"; then
         echo "[$name] no earlier conversation; starting a new one"
         tmux kill-session -t "=$session"
-        launch "$name" "$dir" 0 || return 1
+        launch "$name" "$dir" "" || return 1
         fell_back=1
         deadline=$((SECONDS + START_TIMEOUT))
         continue
@@ -128,11 +143,17 @@ wait_ready() {
     url="$(grep -E '^ */remote-control is active' <<<"$screen" |
       grep -oE 'https://[^ ]+/session_[A-Za-z0-9]+' | tail -1)"
     if [ -n "$url" ]; then
+      # Long, old conversations ask whether to resume; "Resume" is preselected.
+      sleep 2
+      if tmux capture-pane -pJ -t "=$session:" 2>/dev/null | grep -q '^ *❯ 1\. Resume'; then
+        tmux send-keys -t "=$session:" Enter
+      fi
       tmux set-option -w -t "=$session:" remain-on-exit off
       echo "[$name] Connected: $url (tmux attach -t $session)"
       return 0
     fi
-    if grep -q 'Yes, I trust this folder' <<<"$screen"; then
+    # Only the menu item itself, not a transcript quoting it.
+    if grep -q '^[^[:alpha:]"]*Yes, I trust this folder' <<<"$screen"; then
       echo "[$name] NOT TRUSTED: answer the prompt with: tmux attach -t $session"
       return 1
     fi
@@ -173,8 +194,10 @@ for entry in ${SESSIONS[@]+"${SESSIONS[@]}"}; do
     fi
     tmux kill-session -t "=$session"
   fi
-  if launch "$name" "$dir" "$resume"; then
-    echo "[$name] starting in $dir"
+  conversation=''
+  [ "$resume" = 1 ] && conversation="$(latest_conversation "$dir")"
+  if launch "$name" "$dir" "$conversation"; then
+    echo "[$name] starting in $dir (${conversation:-new conversation})"
     started+=("$name|$dir")
   else
     echo "[$name] FAILED: tmux could not start it"
